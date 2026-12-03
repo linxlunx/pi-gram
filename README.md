@@ -57,9 +57,11 @@ AI Provider (whatever Pi is configured with)
   gateway and Pi restarts; `/new` starts fresh ones.
 - **Sequential task queue** — prompts run one at a time so concurrent
   messages never interleave in the same session.
-- **Telegram delivery** — long responses are split at the 4096
-  character limit, MarkdownV2 escaping is applied correctly (with
-  plain-text fallback), and messages are retried on transient errors.
+- **Telegram delivery** — assistant markdown (bold, italic, code,
+  links, blockquotes, tables) is rendered with Telegram's MarkdownV2
+  format, long responses are split at the 4096 character limit
+  (code fences are closed and reopened at chunk boundaries), and any
+  chunk Telegram rejects is retried as plain text.
 - **Bash safeguards** — `/bash` refuses destructive commands
   (privilege escalation, shutdown/reboot, disk destruction, firewall/
   SSH/user/sudoer modification, fork bombs, recursive `rm` of absolute

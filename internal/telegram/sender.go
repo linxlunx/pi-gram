@@ -27,13 +27,14 @@ func NewSender(b *bot.Bot, logger *slog.Logger) *Sender {
 // chunkLimit leaves headroom below Telegram's 4096 limit for escaping.
 const chunkLimit = 3800
 
-// Send delivers text to a chat using MarkdownV2. If Telegram rejects
-// the formatted message, it is retried as plain text.
+// Send delivers markdown text to a chat, rendering it with Telegram's
+// MarkdownV2 format. If Telegram rejects the formatted message, it is
+// retried as plain text.
 func (s *Sender) Send(ctx context.Context, chatID int64, text string) {
 	if text == "" {
 		return
 	}
-	for _, chunk := range SplitAndEscapeMarkdownV2(text, chunkLimit) {
+	for _, chunk := range RenderMarkdownV2(text, chunkLimit) {
 		if err := s.sendWithRetry(ctx, chatID, chunk, models.ParseModeMarkdown); err != nil {
 			if err2 := s.sendWithRetry(ctx, chatID, chunk, ""); err2 != nil {
 				s.logger.Error("failed to deliver telegram message", "chat_id", chatID, "error", err2)
@@ -60,6 +61,8 @@ func (s *Sender) send(ctx context.Context, chatID int64, text string, parseMode 
 		Text:   text,
 	}
 	if parseMode != "" {
+		// models.ParseModeMarkdown is "MarkdownV2" (the legacy mode is
+		// ParseModeMarkdownV1).
 		params.ParseMode = parseMode
 	}
 	_, err := s.bot.SendMessage(ctx, params)
