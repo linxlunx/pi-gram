@@ -2,6 +2,7 @@ package pi
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -24,6 +25,9 @@ func TestCommandSerialization(t *testing.T) {
 			`{"id":"req-5","type":"switch_session","sessionPath":"/tmp/s.jsonl"}`},
 		{"new_session", Command{Type: "new_session", ParentSession: "/tmp/p.jsonl"},
 			`{"type":"new_session","parentSession":"/tmp/p.jsonl"}`},
+		{"prompt_with_image", Command{Type: "prompt", Message: "What's this?", Images: []ImageContent{
+			{Type: "image", Data: "AAAA", MimeType: "image/png"},
+		}}, `{"type":"prompt","message":"What's this?","images":[{"type":"image","data":"AAAA","mimeType":"image/png"}]}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -35,6 +39,17 @@ func TestCommandSerialization(t *testing.T) {
 				t.Fatalf("got  %s\nwant %s", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestPromptCommandOmitsEmptyImages(t *testing.T) {
+	c := Command{Type: "prompt", Message: "no image"}
+	got, err := json.Marshal(c)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(got), "images") {
+		t.Fatalf("empty Images array must be omitted, got %s", got)
 	}
 }
 

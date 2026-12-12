@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 )
@@ -62,7 +63,7 @@ func TestClientPromptRun(t *testing.T) {
 
 	ctx, cancel := context2s()
 	defer cancel()
-	res, err := client.RunPrompt(ctx, "Check whether Nginx is running.", nil)
+	res, err := client.RunPrompt(ctx, "Check whether Nginx is running.", nil, nil)
 	if err != nil {
 		t.Fatalf("RunPrompt: %v", err)
 	}
@@ -88,7 +89,7 @@ func TestClientPromptRunCorrelatesIDs(t *testing.T) {
 	})
 	ctx, cancel := context2s()
 	defer cancel()
-	res, err := client.RunPrompt(ctx, "do it", nil)
+	res, err := client.RunPrompt(ctx, "do it", nil, nil)
 	if err != nil {
 		t.Fatalf("RunPrompt: %v", err)
 	}
@@ -106,7 +107,7 @@ func TestClientHandledDispositionSkipsSettled(t *testing.T) {
 	})
 	ctx, cancel := context2s()
 	defer cancel()
-	res, err := client.RunPrompt(ctx, "hi", nil)
+	res, err := client.RunPrompt(ctx, "hi", nil, nil)
 	if err != nil {
 		t.Fatalf("RunPrompt: %v", err)
 	}
@@ -188,9 +189,36 @@ func TestClientProcessExitFailsPending(t *testing.T) {
 
 	ctx, cancel := context2s()
 	defer cancel()
-	_, err := client.RunPrompt(ctx, "hi", nil)
+	_, err := client.RunPrompt(ctx, "hi", nil, nil)
 	if err == nil {
 		t.Fatal("expected error when the pi process exits mid-run")
+	}
+}
+
+func TestClientPromptRunWithImage(t *testing.T) {
+	var promptLine string
+	_, client := newFakePi(func(line string) []string {
+		if strings.Contains(line, `"type":"prompt"`) {
+			promptLine = line
+		}
+		id := extractJSONString(line, "id")
+		return []string{
+			`{"id":"` + id + `","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}`,
+			`{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"a cat"}]}}`,
+			`{"type":"agent_settled","aborted":false}`,
+		}
+	})
+	ctx, cancel := context2s()
+	defer cancel()
+	images := []ImageContent{{Type: "image", Data: "BASE64DATA", MimeType: "image/jpeg"}}
+	if _, err := client.RunPrompt(ctx, "what is this?", images, nil); err != nil {
+		t.Fatalf("RunPrompt: %v", err)
+	}
+	if !strings.Contains(promptLine, `"images":[{"type":"image","data":"BASE64DATA","mimeType":"image/jpeg"}]`) {
+		t.Fatalf("prompt command did not forward images field: %s", promptLine)
+	}
+	if !strings.Contains(promptLine, `"message":"what is this?"`) {
+		t.Fatalf("prompt command did not forward message: %s", promptLine)
 	}
 }
 

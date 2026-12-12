@@ -31,6 +31,7 @@ import (
 	"pigram/internal/queue"
 	"pigram/internal/session"
 	"pigram/internal/telegram"
+	"pigram/internal/uploadstage"
 )
 
 func main() {
@@ -105,6 +106,22 @@ func run(b *bot.Bot, cfg *config.Config, logger *slog.Logger) error {
 		logger.Info("pruned old pi session files on startup", "count", len(deleted))
 	}
 
+	uploadStore := uploadstage.NewStore(cfg.PIUploadDirectory)
+	uploadStore.MaxBytes = cfg.PIUploadMaxBytes
+	uploadStore.TTL = cfg.PIUploadTTL
+	uploadStore.MaxTotalBytes = cfg.PIUploadMaxTotalBytes
+	if deleted, errs := uploadStore.Prune(logger); len(errs) > 0 {
+		logger.Warn("upload prune on startup had errors", "errors", len(errs))
+	} else if len(deleted) > 0 {
+		logger.Info("pruned stale uploads on startup", "count", len(deleted))
+	}
+	logger.Info("upload staging ready",
+		"dir", cfg.PIUploadDirectory,
+		"max_bytes", cfg.PIUploadMaxBytes,
+		"inline_image_max_bytes", cfg.PIUploadInlineImageMaxBytes,
+		"ttl", cfg.PIUploadTTL,
+		"max_total_bytes", cfg.PIUploadMaxTotalBytes)
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -152,7 +169,7 @@ func run(b *bot.Bot, cfg *config.Config, logger *slog.Logger) error {
 	}()
 
 	sender := telegram.NewSender(b, logger)
-	handler := telegram.NewHandler(sender, allow, manager, sessions, q, cfg, logger)
+	handler := telegram.NewHandler(sender, allow, manager, sessions, q, b, cfg, uploadStore, logger)
 
 	webhook := telegram.NewWebhook(telegram.WebhookConfig{
 		Secret:   cfg.TelegramWebhookSecret,

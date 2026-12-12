@@ -256,6 +256,69 @@ func TestLoadEnvFileMissing(t *testing.T) {
 	}
 }
 
+func TestUploadConfigDefaults(t *testing.T) {
+	setenv(t, map[string]string{
+		"TELEGRAM_BOT_TOKEN":        "123:abc",
+		"TELEGRAM_WEBHOOK_SECRET":   "sekrit",
+		"TELEGRAM_WEBHOOK_URL":      "https://bot.example.com/telegram/webhook",
+		"TELEGRAM_ALLOWED_USER_IDS": "111",
+		"PI_WORKING_DIRECTORY":      "/home/pi",
+	})
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.PIUploadDirectory != "/home/pi/telegram-uploads" {
+		t.Fatalf("upload dir = %q, want /home/pi/telegram-uploads", cfg.PIUploadDirectory)
+	}
+	if cfg.PIUploadMaxBytes != 20<<20 {
+		t.Fatalf("upload max bytes = %d, want 20MB", cfg.PIUploadMaxBytes)
+	}
+	if cfg.PIUploadInlineImageMaxBytes != 5<<20 {
+		t.Fatalf("inline image cap = %d, want 5MB", cfg.PIUploadInlineImageMaxBytes)
+	}
+	if cfg.PIUploadTTL != 24*time.Hour {
+		t.Fatalf("upload ttl = %v, want 24h", cfg.PIUploadTTL)
+	}
+	if cfg.PIUploadMaxTotalBytes != 1024<<20 {
+		t.Fatalf("upload max total = %d, want 1GB", cfg.PIUploadMaxTotalBytes)
+	}
+}
+
+func TestUploadConfigOverrideAndExplicitDir(t *testing.T) {
+	setenv(t, map[string]string{
+		"TELEGRAM_BOT_TOKEN":              "123:abc",
+		"TELEGRAM_WEBHOOK_SECRET":         "sekrit",
+		"TELEGRAM_WEBHOOK_URL":            "https://bot.example.com/telegram/webhook",
+		"TELEGRAM_ALLOWED_USER_IDS":       "111",
+		"PI_WORKING_DIRECTORY":            "/home/pi",
+		"PI_UPLOAD_DIRECTORY":             "/var/lib/pi/uploads",
+		"PI_UPLOAD_MAX_BYTES":             "10485760",
+		"PI_UPLOAD_INLINE_IMAGE_MAX_BYTES": "2097152",
+		"PI_UPLOAD_TTL_HOURS":             "6",
+		"PI_UPLOAD_MAX_TOTAL_MB":          "512",
+	})
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.PIUploadDirectory != "/var/lib/pi/uploads" {
+		t.Fatalf("upload dir override = %q", cfg.PIUploadDirectory)
+	}
+	if cfg.PIUploadMaxBytes != 10<<20 {
+		t.Fatalf("bytes = %d", cfg.PIUploadMaxBytes)
+	}
+	if cfg.PIUploadInlineImageMaxBytes != 2<<20 {
+		t.Fatalf("inline = %d", cfg.PIUploadInlineImageMaxBytes)
+	}
+	if cfg.PIUploadTTL != 6*time.Hour {
+		t.Fatalf("ttl = %v", cfg.PIUploadTTL)
+	}
+	if cfg.PIUploadMaxTotalBytes != 512<<20 {
+		t.Fatalf("total = %d", cfg.PIUploadMaxTotalBytes)
+	}
+}
+
 func contains(s, sub string) bool {
 	for i := 0; i+len(sub) <= len(s); i++ {
 		if s[i:i+len(sub)] == sub {

@@ -16,6 +16,19 @@ type Command struct {
 	ParentSession string `json:"parentSession,omitempty"`
 	// switch_session field.
 	SessionPath string `json:"sessionPath,omitempty"`
+	// Images, supported on prompt/steer/follow_up. Each element uses
+	// the {type:"image", data:<base64>, mimeType} shape Pi documents.
+	Images []ImageContent `json:"images,omitempty"`
+}
+
+// ImageContent is one inline image attached to a prompt. Pi accepts
+// this shape on prompt, steer and follow_up commands; base64 bytes
+// without a "data:" prefix. Only PNG, JPEG, GIF and WebP reach the
+// model; other types are rejected by Pi's protocol layer.
+type ImageContent struct {
+	Type     string `json:"type"`
+	Data     string `json:"data"`
+	MimeType string `json:"mimeType"`
 }
 
 // RPC command type constants.

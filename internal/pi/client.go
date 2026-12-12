@@ -310,12 +310,14 @@ func (c *Client) State(ctx context.Context) (*SessionState, error) {
 
 // RunPrompt sends a prompt and waits for the agent to settle. The
 // subscription is installed before the prompt is sent so that fast
-// completions are not missed.
-func (c *Client) RunPrompt(ctx context.Context, message string, onEvent func(Event)) (RunResult, error) {
+// completions are not missed. Inline images (base64-encoded) are
+// attached to the prompt command when non-empty; Pi forwards them to
+// the model unchanged.
+func (c *Client) RunPrompt(ctx context.Context, message string, images []ImageContent, onEvent func(Event)) (RunResult, error) {
 	sub := c.Subscribe()
 	defer c.Unsubscribe(sub)
 
-	resp, err := c.request(ctx, Command{Type: CmdPrompt, Message: message})
+	resp, err := c.request(ctx, Command{Type: CmdPrompt, Message: message, Images: images})
 	if err != nil {
 		return RunResult{}, err
 	}
