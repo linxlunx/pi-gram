@@ -62,6 +62,15 @@ AI Provider (whatever Pi is configured with)
   format, long responses are split at the 4096 character limit
   (code fences are closed and reopened at chunk boundaries), and any
   chunk Telegram rejects is retried as plain text.
+- **Media attachments** — photos and image-bearing documents are
+  forwarded to Pi's RPC `images` field inline (base64, in the
+  prompt). Anything that does not fit (oversized images, generic
+  documents, audio, voice, video, animations, stickers as WebP) is
+  staged in a per-chat directory under `PI_UPLOAD_DIRECTORY` and Pi
+  is told the absolute path so it can read it with its own file
+  tools. Caption text rides alongside the attachment. Tunable via
+  `PI_UPLOAD_MAX_BYTES`, `PI_UPLOAD_INLINE_IMAGE_MAX_BYTES`,
+  `PI_UPLOAD_TTL_HOURS` and `PI_UPLOAD_MAX_TOTAL_MB`.
 - **Bash safeguards** — `/bash` refuses destructive commands
   (privilege escalation, shutdown/reboot, disk destruction, firewall/
   SSH/user/sudoer modification, fork bombs, recursive `rm` of absolute
@@ -77,6 +86,7 @@ my-pi-gram/
 │   ├── auth/                 # Telegram user allowlist
 │   ├── queue/                # sequential task queue
 │   ├── session/              # chat <-> Pi session mapping (JSON file)
+│   ├── uploadstage/          # staged Telegram file store + prune
 │   ├── pi/                   # RPC protocol, client, process manager
 │   └── telegram/             # webhook, routing, formatting, sender
 └── .env.example
@@ -242,8 +252,12 @@ the env file to also see Pi's stderr live.
 | `/bash <command>` | Execute a shell command directly (safeguarded) |
 
 Any other **text message is treated as a natural-language prompt** (the
-same as `/ask`). Only private chats are served; media messages get a
-"only text supported" reply.
+same as `/ask`). Only private chats are served. Photos and image
+documents are forwarded to Pi automatically; a caption becomes the
+prompt. Documents, audio, voice, video, animations and stickers are
+staged on disk under `PI_UPLOAD_DIRECTORY` (default
+`<PI_WORKING_DIRECTORY>/telegram-uploads`) and Pi is told the path so
+it can read the file with its built-in tools.
 
 While a task runs you receive a short acknowledgement, lightweight
 progress notes for the first few tool executions, and the final
@@ -377,6 +391,10 @@ Please read this section carefully.
 | Prompts time out | Raise `PI_PROMPT_TIMEOUT_SECONDS`; check the provider credentials work: run Pi interactively once |
 | Lost context after restart | Check `STATE_FILE` exists and is writable by `pi`; the last session is restored at startup |
 | 403 from the webhook | `TELEGRAM_WEBHOOK_SECRET` differs between the env file and the registration |
+| Photos do nothing | images > `PI_UPLOAD_INLINE_IMAGE_MAX_BYTES` are staged instead, so Pi reads them from disk; ensure `PI_WORKING_DIRECTORY` (or `PI_UPLOAD_DIRECTORY`) is reachable. |
+| File uploads rejected | raise `PI_UPLOAD_MAX_BYTES` if needed (Telegram Bot API ceiling is 20 MiB); the gateway replies "❌ File too large" beyond this. |
+| Animated / video stickers report an error | stickers can be `.WEBP` (static), `.TGS` (animated), or `.WEBM` (video) per the Bot API spec; only static WebP stickers are forwarded as images. Animated and video stickers are always staged to `PI_UPLOAD_DIRECTORY` and Pi is told the path so it can deal with the bytes itself. |
+| "telegram Local Bot API server detected" | the gateway currently only downloads from the public Bot API CDN. Operators running a self-hosted Bot API server need to keep their gateway pointed at the public one (or wire a `file://`-to-readseamer adapter; not yet supported). |
 
 To reproduce a Pi startup failure outside the gateway, run Pi with the
 exact same environment and arguments:

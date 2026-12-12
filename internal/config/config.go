@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,16 @@ type Config struct {
 	// disk; the oldest non-active files (by mtime) are pruned to
 	// honour it. 0 or negative disables pruning.
 	MaxSessionFiles int
+
+	// Upload staging settings.
+	// PIUploadDirectory is the root for staged Telegram files. Empty
+	// falls back to <PIWorkingDirectory>/telegram-uploads so Pi can
+	// reach staged files via its own file tools without further config.
+	PIUploadDirectory         string
+	PIUploadMaxBytes          int64
+	PIUploadInlineImageMaxBytes int64
+	PIUploadTTL               time.Duration
+	PIUploadMaxTotalBytes     int64
 }
 
 // Load reads configuration from the environment and validates it.
@@ -64,10 +75,19 @@ func Load() (*Config, error) {
 
 		MaxSessionFiles: intEnv("PI_SESSION_MAX_FILES", 0),
 
+		PIUploadDirectory:           os.Getenv("PI_UPLOAD_DIRECTORY"),
+		PIUploadMaxBytes:            int64Env("PI_UPLOAD_MAX_BYTES", 20<<20),
+		PIUploadInlineImageMaxBytes: int64Env("PI_UPLOAD_INLINE_IMAGE_MAX_BYTES", 5<<20),
+		PIUploadTTL:                 hoursEnv("PI_UPLOAD_TTL_HOURS", 24*time.Hour),
+		PIUploadMaxTotalBytes:       int64Env("PI_UPLOAD_MAX_TOTAL_MB", 1024) << 20,
+
 		StateFile: os.Getenv("STATE_FILE"),
 	}
 	if cfg.StateFile == "" {
 		cfg.StateFile = cfg.PISessionDirectory + "/pi-telegram-state.json"
+	}
+	if cfg.PIUploadDirectory == "" {
+		cfg.PIUploadDirectory = filepath.Join(cfg.PIWorkingDirectory, "telegram-uploads")
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -221,6 +241,21 @@ func durationEnv(key string, def time.Duration) time.Duration {
 	return time.Duration(secs) * time.Second
 }
 
+// hoursEnv reads a positive integer count of hours from the
+// environment. Missing, malformed, or non-positive values fall back
+// to def.
+func hoursEnv(key string, def time.Duration) time.Duration {
+	s := os.Getenv(key)
+	if s == "" {
+		return def
+	}
+	h, err := strconv.Atoi(s)
+	if err != nil || h <= 0 {
+		return def
+	}
+	return time.Duration(h) * time.Hour
+}
+
 // intEnv reads a non-negative integer from the environment. Missing,
 // malformed, or negative values fall back to def.
 func intEnv(key string, def int) int {
@@ -229,6 +264,19 @@ func intEnv(key string, def int) int {
 		return def
 	}
 	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return def
+	}
+	return n
+}
+
+// int64Env is the int64 sibling of intEnv. Used for byte caps.
+func int64Env(key string, def int64) int64 {
+	s := os.Getenv(key)
+	if s == "" {
+		return def
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n < 0 {
 		return def
 	}
